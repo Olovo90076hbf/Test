@@ -1,0 +1,1939 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Подкидной Дурак — Telegram Mini App</title>
+  <!-- Официальный Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Шрифт Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --tg-bg: var(--tg-theme-bg-color, #0f172a);
+      --tg-secondary-bg: var(--tg-theme-secondary-bg-color, #1e293b);
+      --tg-text: var(--tg-theme-text-color, #f8fafc);
+      --tg-hint: var(--tg-theme-hint-color, #94a3b8);
+      --tg-button: var(--tg-theme-button-color, #10b981);
+      --tg-button-text: var(--tg-theme-button-text-color, #ffffff);
+      --felt-dark: #0b3b2c;
+      --felt-light: #115e46;
+      --card-border: rgba(255, 255, 255, 0.12);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --tg-bg: var(--tg-theme-bg-color, #f1f5f9);
+        --tg-secondary-bg: var(--tg-theme-secondary-bg-color, #ffffff);
+        --tg-text: var(--tg-theme-text-color, #0f172a);
+        --tg-hint: var(--tg-theme-hint-color, #64748b);
+        --tg-button: var(--tg-theme-button-color, #059669);
+        --tg-button-text: var(--tg-theme-button-text-color, #ffffff);
+        --card-border: rgba(15, 23, 42, 0.09);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100vh;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--tg-bg);
+      color: var(--tg-text);
+      overflow-x: hidden;
+    }
+
+    .tg-surface {
+      background-color: var(--tg-secondary-bg);
+      border: 1px solid var(--card-border);
+    }
+
+    .tg-hint {
+      color: var(--tg-hint);
+    }
+
+    .tg-btn-primary {
+      background-color: var(--tg-button);
+      color: var(--tg-button-text);
+      transition: transform 0.12s ease, opacity 0.2s ease;
+    }
+
+    .tg-btn-primary:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .tg-btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Карточное сукно */
+    .card-table-bg {
+      background: radial-gradient(circle at 50% 42%, #157355 0%, #0d4a37 58%, #072b20 100%);
+      box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Стили игральной карты */
+    .playing-card {
+      width: 64px;
+      height: 92px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 100%);
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+      position: relative;
+      user-select: none;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 390px) {
+      .playing-card {
+        width: 70px;
+        height: 100px;
+      }
+    }
+
+    .playing-card.is-trump {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.65), 0 5px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .playing-card.playable:hover,
+    .playing-card.selected {
+      transform: translateY(-14px) scale(1.04);
+      border-color: #10b981;
+      box-shadow: 0 12px 20px rgba(16, 185, 129, 0.35);
+      z-index: 30 !important;
+    }
+
+    .playing-card.disabled-card {
+      filter: brightness(0.88);
+    }
+
+    /* Рубашка карты */
+    .card-back {
+      background: repeating-linear-gradient(
+        45deg,
+        #1e3a8a,
+        #1e3a8a 5px,
+        #1d4ed8 5px,
+        #1d4ed8 10px
+      );
+      border: 2px solid #e2e8f0;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    .card-back::after {
+      content: "";
+      position: absolute;
+      inset: 4px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    /* Карта защиты на столе поверх карты атаки */
+    .defend-card-overlay {
+      position: absolute;
+      top: 16px;
+      left: 14px;
+      transform: rotate(9deg);
+      z-index: 10;
+    }
+
+    /* Анимация всплывающего тоста */
+    @keyframes slideDownFade {
+      0% { opacity: 0; transform: translate(-50%, -12px); }
+      100% { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    .toast-anim {
+      animation: slideDownFade 0.22s ease-out forwards;
+    }
+
+    /* Скрытие скроллбара для веера карт при большом количестве */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="antialiased select-none">
+
+  <!-- Глобальный всплывающий тост уведомлений -->
+  <div id="toastBanner"
+       class="fixed top-3 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full text-xs font-bold text-white bg-slate-900/90 border border-white/15 shadow-xl backdrop-blur-md whitespace-nowrap">
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- ЭКРАН 1: ГЛАВНОЕ МЕНЮ И ЛОББИ ДРУЗЕЙ                      -->
+  <!-- ========================================================= -->
+  <div id="lobbyScreen" class="w-full max-w-[480px] mx-auto px-4 py-4 flex flex-col gap-3.5 min-h-screen">
+
+    <!-- Заголовок приложения -->
+    <header class="flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-xl shadow-md">
+          🃏
+        </div>
+        <div>
+          <h1 class="text-base font-extrabold leading-tight">Подкидной Дурак</h1>
+          <p class="text-[11px] tg-hint">Классика 36 карт • Онлайн и с другом</p>
+        </div>
+      </div>
+
+      <!-- Статус облачного подключения -->
+      <div id="syncStatusPill"
+           class="px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1.5 tg-surface">
+        <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="syncText">Подключение...</span>
+      </div>
+    </header>
+
+    <!-- Карточка профиля игрока -->
+    <section class="tg-surface rounded-2xl p-3.5 shadow-sm">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="profileAvatar"
+               class="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 text-white font-extrabold text-base flex items-center justify-center shrink-0">
+            И
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span id="profileName" class="text-sm font-bold truncate">Игрок</span>
+              <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-500/15 text-emerald-500">В сети</span>
+            </div>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span class="text-xs tg-hint">@</span>
+              <input id="usernameInput" type="text" placeholder="ваш_username"
+                     class="bg-transparent text-xs font-semibold border-b border-dashed border-slate-500/40 focus:border-emerald-500 focus:outline-none w-32 py-0.5" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Мини-статистика побед -->
+        <div class="text-right shrink-0">
+          <div class="text-[10px] uppercase tracking-wider tg-hint">Побед</div>
+          <div id="lobbyWinsCount" class="text-lg font-black text-emerald-500 leading-tight">0</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Блок входящих вызовов от друзей (появляется автоматически при приглашении) -->
+    <section id="incomingInvitesBox" class="hidden tg-surface rounded-2xl p-3.5 border-emerald-500/50 bg-emerald-500/10">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-extrabold text-emerald-400 uppercase tracking-wider">🔥 Входящий вызов!</span>
+      </div>
+      <div id="incomingInvitesList" class="flex flex-col gap-2"></div>
+    </section>
+
+    <!-- Быстрый старт: С ботом или Локально вдвоём -->
+    <section class="grid grid-cols-2 gap-2.5">
+      <button id="startBotGameBtn" type="button"
+              class="tg-btn-primary rounded-2xl p-3.5 text-left flex flex-col justify-between shadow-md">
+        <span class="text-2xl mb-1.5">🤖</span>
+        <div>
+          <div class="text-sm font-extrabold leading-tight">Играть с Ботом</div>
+          <div class="text-[11px] opacity-85 mt-0.5">Умный соперник</div>
+        </div>
+      </button>
+
+      <button id="startPassPlayBtn" type="button"
+              class="tg-surface rounded-2xl p-3.5 text-left flex flex-col justify-between shadow-sm active:scale-[0.98] transition-transform">
+        <span class="text-2xl mb-1.5">📱</span>
+        <div>
+          <div class="text-sm font-extrabold leading-tight">На одном экране</div>
+          <div class="text-[11px] tg-hint mt-0.5">Вдвоём (Pass &amp; Play)</div>
+        </div>
+      </button>
+    </section>
+
+    <!-- Навигационные вкладки лобби -->
+    <div class="tg-surface p-1 rounded-xl grid grid-cols-2 gap-1">
+      <button id="tabFriendsBtn" type="button"
+              class="py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white transition-all">
+        👥 Друзья по @username
+      </button>
+      <button id="tabRoomBtn" type="button"
+              class="py-2 rounded-lg text-xs font-bold tg-hint transition-all">
+        🔑 Комната по коду
+      </button>
+    </div>
+
+    <!-- ВКЛАДКА А: ДОБАВЛЕНИЕ ДРУГА ПО @USERNAME И ВЫЗОВ -->
+    <section id="panelFriends" class="tg-surface rounded-2xl p-4 flex flex-col gap-3">
+      <div>
+        <label class="text-xs font-bold block mb-1.5">Добавить друга по @username Telegram</label>
+        <div class="flex gap-2">
+          <div class="relative flex-1">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold tg-hint">@</span>
+            <input id="friendUsernameInput" type="text" placeholder="username друга"
+                   class="w-full pl-7 pr-3 py-2.5 rounded-xl text-xs font-semibold bg-black/10 dark:bg-white/5 border border-slate-500/25 focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <button id="addFriendBtn" type="button"
+                  class="tg-btn-primary px-4 py-2.5 rounded-xl text-xs font-bold shrink-0">
+            Добавить
+          </button>
+        </div>
+      </div>
+
+      <!-- Список друзей -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider tg-hint">Мои друзья</span>
+          <span id="friendsCountLabel" class="text-[11px] tg-hint">0</span>
+        </div>
+        <div id="friendsList" class="flex flex-col gap-2 max-h-48 overflow-y-auto">
+          <p class="text-xs tg-hint text-center py-3">Добавьте @username друга, чтобы бросить ему вызов</p>
+        </div>
+      </div>
+
+      <!-- Кнопка отправки приглашения в Telegram -->
+      <button id="shareTgInviteBtn" type="button"
+              class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform">
+        <span>✈️</span>
+        <span>Отправить приглашение в чат Telegram</span>
+      </button>
+    </section>
+
+    <!-- ВКЛАДКА Б: СОЗДАНИЕ ИЛИ ВХОД В КОМНАТУ ПО 4-ЗНАЧНОМУ КОДУ -->
+    <section id="panelRoom" class="hidden tg-surface rounded-2xl p-4 flex flex-col gap-3.5">
+      <div class="p-3 rounded-xl bg-black/10 dark:bg-white/5 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold">Создать приватный стол</div>
+            <div class="text-[11px] tg-hint">Сгенерируйте 4-значный код для друга</div>
+          </div>
+          <button id="createRoomBtn" type="button"
+                  class="tg-btn-primary px-3.5 py-2 rounded-xl text-xs font-bold">
+            Создать
+          </button>
+        </div>
+
+        <!-- Активный код созданной комнаты -->
+        <div id="activeRoomCodeBox" class="hidden mt-1 pt-2.5 border-t border-slate-500/20 flex items-center justify-between">
+          <div>
+            <span class="text-[10px] uppercase tg-hint block">Код вашей комнаты:</span>
+            <span id="createdRoomCodeText" class="text-xl font-black tracking-widest text-emerald-400">----</span>
+          </div>
+          <div class="flex gap-1.5">
+            <button id="copyRoomCodeBtn" type="button"
+                    class="px-3 py-2 rounded-lg text-xs font-bold bg-white/10 active:scale-95">
+              Копировать
+            </button>
+            <button id="shareRoomCodeTgBtn" type="button"
+                    class="px-3 py-2 rounded-lg text-xs font-bold bg-sky-500 text-white active:scale-95">
+              В ТГ
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label class="text-xs font-bold block mb-1.5">Войти по коду комнаты</label>
+        <div class="flex gap-2">
+          <input id="joinCodeInput" type="text" maxlength="4" inputmode="numeric" placeholder="Например: 4829"
+                 class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-black tracking-widest uppercase bg-black/10 dark:bg-white/5 border border-slate-500/25 focus:border-emerald-500 focus:outline-none" />
+          <button id="joinRoomBtn" type="button"
+                  class="tg-btn-primary px-4 py-2.5 rounded-xl text-xs font-bold shrink-0">
+            Войти
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Краткая памятка правил -->
+    <footer class="mt-auto text-center text-[11px] tg-hint pb-1">
+      Подкидной Дурак • Колода 36 карт • Максимум 6 карт на отбой
+    </footer>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- ЭКРАН 2: ИГРОВОЙ СТОЛ                                     -->
+  <!-- ========================================================= -->
+  <div id="gameScreen" class="hidden w-full max-w-[480px] mx-auto min-h-screen card-table-bg text-white flex flex-col justify-between relative overflow-hidden">
+
+    <!-- Верхняя панель стола: Выход, Инфо о сопернике, Код комнаты -->
+    <div class="px-3 pt-3 pb-2 flex items-center justify-between gap-2 z-20">
+      <button id="leaveGameBtn" type="button"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-black/35 hover:bg-black/50 border border-white/15 backdrop-blur-xs active:scale-95">
+        ← В меню
+      </button>
+
+      <!-- Профиль соперника -->
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/35 border border-white/15 backdrop-blur-xs">
+        <span id="opponentAvatarIcon" class="text-sm">🤖</span>
+        <span id="opponentNameLabel" class="text-xs font-bold max-w-[120px] truncate">Бот</span>
+        <span id="opponentCardCountBadge"
+              class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-slate-950">
+          6
+        </span>
+      </div>
+
+      <!-- Индикатор режима / кода -->
+      <div id="gameRoomBadge"
+           class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-black/35 border border-white/15">
+        БОТ
+      </div>
+    </div>
+
+    <!-- Веер карт соперника (рубашками вверх) -->
+    <div class="px-4 py-1 flex justify-center items-center min-h-[54px] z-10">
+      <div id="opponentHandContainer" class="flex items-center justify-center"></div>
+    </div>
+
+    <!-- Центральная игровая зона: Колода + Козырь слева и Стол боя в центре -->
+    <div class="flex-1 flex flex-col justify-center px-3 py-2 gap-3 relative z-10">
+
+      <!-- Баннер текущего статуса хода -->
+      <div class="flex justify-center">
+        <div id="turnStatusPill"
+             class="px-4 py-1.5 rounded-full text-xs font-extrabold bg-black/45 border border-white/20 shadow-lg backdrop-blur-xs text-center">
+          Ваш ход — выберите карту для атаки
+        </div>
+      </div>
+
+      <!-- Рабочая область: Колода с козырем + Стол с парами карт -->
+      <div class="flex items-center justify-between gap-2 min-h-[195px]">
+
+        <!-- Колода и открытый козырь -->
+        <div id="deckArea" class="w-[88px] shrink-0 flex flex-col items-center justify-center relative py-2">
+          <div class="relative w-[68px] h-[94px] flex items-center justify-center">
+            <!-- Нижняя козырная карта повернута на 90 градусов -->
+            <div id="trumpCardSlot" class="absolute left-3 rotate-90 transition-all"></div>
+            <!-- Стопка рубашек колоды поверх -->
+            <div id="deckStackSlot"
+                 class="playing-card card-back relative z-10 flex items-center justify-center">
+              <span id="deckCountText"
+                    class="px-2 py-0.5 rounded-full bg-slate-950/85 text-white text-xs font-black border border-white/25">
+                24
+              </span>
+            </div>
+          </div>
+          <div id="trumpSuitHint" class="mt-2 text-[11px] font-bold text-amber-300 flex items-center gap-1">
+            Козырь: <span id="trumpSuitSymbol" class="text-sm">♠</span>
+          </div>
+        </div>
+
+        <!-- Стол (до 6 пар: карта атаки + карта защиты) -->
+        <div id="tableArea"
+             class="flex-1 min-h-[185px] rounded-2xl bg-black/20 border border-white/10 p-2.5 flex flex-wrap items-center justify-center gap-2.5 content-center">
+          <p id="emptyTableHint" class="text-xs text-white/50 font-medium text-center px-2">
+            Стол пуст
+          </p>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Панель управления игрока: Кнопки действия («Бито» / «Беру») + Подсказка -->
+    <div class="px-3 pt-1 pb-2 flex items-center justify-between gap-2 z-20">
+      <div class="flex items-center gap-1.5">
+        <span id="myRoleBadge"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/25 text-emerald-300 border border-emerald-400/30">
+          Вы атакуете
+        </span>
+      </div>
+
+      <div id="actionButtonsGroup" class="flex items-center gap-2">
+        <!-- Кнопка "Бито" (когда игрок атакует и все карты отбиты) -->
+        <button id="bitoBtn" type="button"
+                class="hidden px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg active:scale-95 transition-all">
+          ✓ Бито
+        </button>
+
+        <!-- Кнопка "Беру" (когда игрок защищается и на столе есть неотбитые карты) -->
+        <button id="takeBtn" type="button"
+                class="hidden px-4 py-2 rounded-xl text-xs font-extrabold bg-rose-500 hover:bg-rose-400 text-white shadow-lg active:scale-95 transition-all">
+          ↓ Беру карты
+        </button>
+      </div>
+    </div>
+
+    <!-- Рука игрока (интерактивный веер карт) -->
+    <div class="pb-4 pt-2 px-2 bg-gradient-to-t from-black/60 via-black/30 to-transparent z-20">
+      <div id="playerHandContainer"
+           class="flex items-end justify-center min-h-[112px] overflow-x-auto no-scrollbar px-3 pt-3">
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ОВЕРЛЕЙ ПЕРЕДАЧИ УСТРОЙСТВА (ДЛЯ РЕЖИМА PASS & PLAY)      -->
+    <!-- ========================================================= -->
+    <div id="passOverlay"
+         class="hidden fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+      <div class="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-3xl mb-4">
+        🔄
+      </div>
+      <h2 id="passTitle" class="text-xl font-extrabold text-white">Передайте телефон</h2>
+      <p id="passSubtitle" class="text-xs text-slate-300 mt-1.5 max-w-[260px] leading-relaxed">
+        Следующий ход выполняет Игрок 2. Нажмите кнопку ниже, когда будете готовы.
+      </p>
+      <button id="passReadyBtn" type="button"
+              class="mt-6 px-6 py-3.5 rounded-2xl text-sm font-extrabold bg-emerald-500 text-slate-950 shadow-xl active:scale-95">
+        Я готов — показать мои карты
+      </button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- МОДАЛЬНОЕ ОКНО ИТОГОВ ПАРТИИ                              -->
+    <!-- ========================================================= -->
+    <div id="gameOverModal"
+         class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="w-full max-w-[340px] rounded-3xl bg-slate-900 border border-white/15 p-6 text-center shadow-2xl">
+        <div id="gameOverEmoji" class="text-5xl mb-3">🏆</div>
+        <h2 id="gameOverTitle" class="text-xl font-black text-white">Победа!</h2>
+        <p id="gameOverDesc" class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+          Вы успешно сбросили все карты и оставили соперника в дураках!
+        </p>
+
+        <div class="flex flex-col gap-2.5 mt-6">
+          <button id="rematchBtn" type="button"
+                  class="w-full py-3 rounded-2xl text-sm font-extrabold bg-emerald-500 text-slate-950 shadow-lg active:scale-95">
+            🔄 Реванш
+          </button>
+          <button id="backToLobbyAfterEndBtn" type="button"
+                  class="w-full py-2.5 rounded-2xl text-xs font-bold bg-white/10 text-white active:scale-95">
+            Выйти в главное меню
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- ОСНОВНАЯ ЛОГИКА ИГРЫ И СИНХРОНИЗАЦИИ (FIREBASE + ENGINE)  -->
+  <!-- ========================================================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      updateDoc,
+      onSnapshot,
+      collection
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /**
+     * 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEBAPP SDK
+     */
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try {
+        if (tg.themeParams?.bg_color) {
+          tg.setHeaderColor(tg.themeParams.bg_color);
+        }
+      } catch (e) {}
+    }
+
+    function hapticImpact(style = 'light') {
+      try {
+        if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred(style);
+      } catch (e) {}
+    }
+
+    function hapticNotify(type = 'success') {
+      try {
+        if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred(type);
+      } catch (e) {}
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toastBanner');
+      toast.textContent = message;
+      toast.classList.remove('hidden', 'toast-anim');
+      void toast.offsetWidth;
+      toast.classList.add('toast-anim');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    /**
+     * 2. ПРОФИЛЬ ИГРОКА И СОХРАНЕНИЕ СПИСКА ДРУЗЕЙ
+     */
+    const PROFILE_STORAGE_KEY = 'durak_tg_profile_v1';
+
+    function loadLocalProfile() {
+      const tgUser = tg?.initDataUnsafe?.user;
+      let saved = {};
+      try {
+        saved = JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY) || '{}');
+      } catch (e) {}
+
+      const id = tgUser?.id ? String(tgUser.id) : (saved.id || 'guest_' + Math.random().toString(36).slice(2, 8));
+      const firstName = tgUser?.first_name || saved.firstName || 'Игрок';
+      const rawUsername = tgUser?.username || saved.username || '';
+      const cleanUsername = rawUsername.replace(/^@+/, '').toLowerCase();
+
+      return {
+        id,
+        firstName,
+        username: cleanUsername,
+        friends: Array.isArray(saved.friends) ? saved.friends : [],
+        wins: Number(saved.wins) || 0
+      };
+    }
+
+    const userProfile = loadLocalProfile();
+
+    function saveLocalProfile() {
+      try {
+        localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(userProfile));
+      } catch (e) {}
+    }
+
+    /**
+     * 3. ПОДКЛЮЧЕНИЕ FIREBASE ДЛЯ СЕТЕВЫХ МАТЧЕЙ ПО @USERNAME И КОДУ КОМНАТЫ
+     */
+    let db = null;
+    let auth = null;
+    let firebaseUser = null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'durak-mini-app-default';
+
+    async function initCloudSync() {
+      const syncDot = document.getElementById('syncDot');
+      const syncText = document.getElementById('syncText');
+
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          throw new Error('Firebase config missing');
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        firebaseUser = auth.currentUser;
+        syncDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        syncText.textContent = 'Онлайн готов';
+
+        await registerUserDirectory();
+        subscribeToIncomingInvites();
+      } catch (err) {
+        // Если запущено автономно без облачного конфига, локальный и бот-режимы работают на 100%
+        syncDot.className = 'w-2 h-2 rounded-full bg-sky-400';
+        syncText.textContent = 'Локальный режим';
+      }
+    }
+
+    /**
+     * Регистрация текущего @username в общем справочнике игроков для поиска друзьями
+     */
+    async function registerUserDirectory() {
+      if (!db || !firebaseUser || !userProfile.username) return;
+      try {
+        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'durak_users', userProfile.username);
+        await setDoc(ref, {
+          username: userProfile.username,
+          firstName: userProfile.firstName,
+          userId: userProfile.id,
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (e) {}
+    }
+
+    /**
+     * Подписка на входящие вызовы по @username текущего игрока
+     */
+    let unsubInvites = null;
+    function subscribeToIncomingInvites() {
+      if (!db || !firebaseUser || !userProfile.username) return;
+      if (unsubInvites) unsubInvites();
+
+      const invitesCol = collection(db, 'artifacts', appId, 'public', 'data', 'durak_invites');
+      unsubInvites = onSnapshot(
+        invitesCol,
+        (snapshot) => {
+          const myInvites = [];
+          const now = Date.now();
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (
+              data &&
+              data.toUsername === userProfile.username &&
+              data.status === 'pending' &&
+              now - (data.createdAt || 0) < 1000 * 60 * 15 // актуальны 15 минут
+            ) {
+              myInvites.push({ id: docSnap.id, ...data });
+            }
+          });
+          renderIncomingInvites(myInvites);
+        },
+        () => {}
+      );
+    }
+
+    function renderIncomingInvites(invites) {
+      const box = document.getElementById('incomingInvitesBox');
+      const list = document.getElementById('incomingInvitesList');
+
+      if (!invites.length) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      box.classList.remove('hidden');
+      list.innerHTML = invites
+        .map(
+          (inv) => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-black/20">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold truncate">@${inv.fromUsername || inv.fromName}</div>
+              <div class="text-[11px] tg-hint">Зовёт сыграть в Дурака (Комната ${inv.roomCode})</div>
+            </div>
+            <button type="button"
+                    data-accept-code="${inv.roomCode}"
+                    data-invite-id="${inv.id}"
+                    class="accept-invite-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 shrink-0 active:scale-95">
+              Принять
+            </button>
+          </div>
+        `
+        )
+        .join('');
+
+      list.querySelectorAll('.accept-invite-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const code = btn.getAttribute('data-accept-code');
+          const inviteId = btn.getAttribute('data-invite-id');
+          try {
+            if (db && firebaseUser) {
+              await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'durak_invites', inviteId), {
+                status: 'accepted'
+              });
+            }
+          } catch (e) {}
+          joinOnlineRoom(code);
+        });
+      });
+    }
+
+    /**
+     * 4. КАРТОЧНЫЙ ДВИЖОК «ПОДКИДНОЙ ДУРАК» (36 КАРТ)
+     */
+    const SUITS = [
+      { id: 'spades', symbol: '♠', color: 'black', name: 'Пики' },
+      { id: 'clubs', symbol: '♣', color: 'black', name: 'Трефы' },
+      { id: 'hearts', symbol: '♥', color: 'red', name: 'Черви' },
+      { id: 'diamonds', symbol: '♦', color: 'red', name: 'Бубны' }
+    ];
+
+    const RANKS = [
+      { value: 6, label: '6' },
+      { value: 7, label: '7' },
+      { value: 8, label: '8' },
+      { value: 9, label: '9' },
+      { value: 10, label: '10' },
+      { value: 11, label: 'В' },
+      { value: 12, label: 'Д' },
+      { value: 13, label: 'К' },
+      { value: 14, label: 'Т' }
+    ];
+
+    function createShuffledDeck() {
+      const deck = [];
+      for (const suit of SUITS) {
+        for (const rank of RANKS) {
+          deck.push({
+            id: `${rank.value}_${suit.id}`,
+            suit: suit.id,
+            symbol: suit.symbol,
+            color: suit.color,
+            rank: rank.value,
+            label: rank.label
+          });
+        }
+      }
+      // Перемешивание Фишера — Йетса
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    /**
+     * Проверка: может ли карта `defCard` побить карту `atkCard` с учётом козырной масти `trumpSuit`
+     */
+    function canBeatCard(atkCard, defCard, trumpSuit) {
+      if (!atkCard || !defCard) return false;
+      if (defCard.suit === atkCard.suit) {
+        return defCard.rank > atkCard.rank;
+      }
+      if (defCard.suit === trumpSuit && atkCard.suit !== trumpSuit) {
+        return true;
+      }
+      return false;
+    }
+
+    /**
+     * Сортировка карт в руке: сначала некозырные по масти и рангу, козыри справа
+     */
+    function sortHand(hand, trumpSuit) {
+      const suitOrder = { spades: 1, clubs: 2, diamonds: 3, hearts: 4 };
+      return [...hand].sort((a, b) => {
+        const aTrump = a.suit === trumpSuit ? 1 : 0;
+        const bTrump = b.suit === trumpSuit ? 1 : 0;
+        if (aTrump !== bTrump) return aTrump - bTrump;
+        if (a.suit !== b.suit) return suitOrder[a.suit] - suitOrder[b.suit];
+        return a.rank - b.rank;
+      });
+    }
+
+    /**
+     * Создание новой начальной игровой партии
+     */
+    function createInitialGameState(player0Name, player1Name) {
+      const deck = createShuffledDeck();
+      const trumpCard = deck[0]; // Нижняя карта колоды — козырь
+      const trumpSuit = trumpCard.suit;
+
+      // Раздаём по 6 карт с вершины колоды (с конца массива)
+      const hand0 = [];
+      const hand1 = [];
+      for (let i = 0; i < 6; i++) {
+        hand0.push(deck.pop());
+        hand1.push(deck.pop());
+      }
+
+      // Определяем, кто ходит первым (у кого младший козырь, иначе игрок 0)
+      const lowestTrump0 = hand0
+        .filter((c) => c.suit === trumpSuit)
+        .sort((a, b) => a.rank - b.rank)[0];
+      const lowestTrump1 = hand1
+        .filter((c) => c.suit === trumpSuit)
+        .sort((a, b) => a.rank - b.rank)[0];
+
+      let attackerIndex = 0;
+      if (lowestTrump1 && (!lowestTrump0 || lowestTrump1.rank < lowestTrump0.rank)) {
+        attackerIndex = 1;
+      }
+
+      return {
+        deck,
+        trumpCard,
+        trumpSuit,
+        players: [
+          { name: player0Name, hand: sortHand(hand0, trumpSuit) },
+          { name: player1Name, hand: sortHand(hand1, trumpSuit) }
+        ],
+        attackerIndex, // 0 или 1
+        defenderIndex: attackerIndex === 0 ? 1 : 0,
+        table: [], // массив пар: { attack: Card, defense: Card | null }
+        defenderTaking: false, // true если защищающийся нажал «Беру», но атакующий ещё может подкинуть
+        winnerIndex: null, // 0, 1 или 'draw'
+        statusMessage: attackerIndex === 0 ? `${player0Name} ходит первым` : `${player1Name} ходит первым`
+      };
+    }
+
+    /**
+     * Глобальное состояние текущей сессии
+     */
+    let currentMode = null; // 'bot' | 'passplay' | 'online'
+    let mySeatIndex = 0; // В 'bot' и 'passplay' управляется динамически, в 'online' 0 (хост) или 1 (гость)
+    let passActiveSeat = 0; // Для режима Pass & Play
+    let onlineRoomCode = null;
+    let unsubRoom = null;
+    let gameState = null;
+    let selectedTablePairIndex = null; // Индекс неотбитой карты на столе, если на столе их несколько
+
+    /**
+     * Проверка: можно ли положить карту `card` на стол в качестве атаки/подкидывания
+     */
+    function canPlayAsAttack(state, card) {
+      const defender = state.players[state.defenderIndex];
+      const unbeatenCount = state.table.filter((p) => !p.defense).length;
+
+      // Нельзя подкидывать больше 6 карт за кон и больше, чем карт в руке защищающегося
+      if (state.table.length >= 6) return false;
+      if (unbeatenCount + 1 > defender.hand.length) return false;
+
+      // Первый ход в кону — любая карта
+      if (state.table.length === 0) return true;
+
+      // Подкидывать можно только достоинства, уже присутствующие на столе
+      const tableRanks = new Set();
+      state.table.forEach((pair) => {
+        tableRanks.add(pair.attack.rank);
+        if (pair.defense) tableRanks.add(pair.defense.rank);
+      });
+      return tableRanks.has(card.rank);
+    }
+
+    /**
+     * Проверка: можно ли защититься картой `card` против текущей неотбитой карты на столе
+     */
+    function findTargetAttackPairIndex(state, defCard) {
+      // Если игрок явно кликнул по конкретной неотбитой карте на столе — проверяем её первой
+      if (
+        selectedTablePairIndex !== null &&
+        state.table[selectedTablePairIndex] &&
+        !state.table[selectedTablePairIndex].defense &&
+        canBeatCard(state.table[selectedTablePairIndex].attack, defCard, state.trumpSuit)
+      ) {
+        return selectedTablePairIndex;
+      }
+
+      // Иначе ищем первую подходящую неотбитую карту на столе
+      for (let i = 0; i < state.table.length; i++) {
+        if (!state.table[i].defense && canBeatCard(state.table[i].attack, defCard, state.trumpSuit)) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
+    /**
+     * Добор карт из колоды в конце кона: сначала атакующий до 6, затем защищающийся до 6
+     */
+    function refillHandsFromDeck(state) {
+      const order = [state.attackerIndex, state.defenderIndex];
+      for (const pIdx of order) {
+        const player = state.players[pIdx];
+        while (player.hand.length < 6 && state.deck.length > 0) {
+          player.hand.push(state.deck.pop());
+        }
+        player.hand = sortHand(player.hand, state.trumpSuit);
+      }
+    }
+
+    /**
+     * Проверка окончания игры (когда колода пуста и у кого-то 0 карт)
+     */
+    function checkWinCondition(state) {
+      if (state.deck.length > 0) return false;
+
+      const p0Empty = state.players[0].hand.length === 0;
+      const p1Empty = state.players[1].hand.length === 0;
+
+      if (p0Empty && p1Empty) {
+        state.winnerIndex = 'draw';
+        return true;
+      }
+      if (p0Empty) {
+        state.winnerIndex = 0;
+        return true;
+      }
+      if (p1Empty) {
+        state.winnerIndex = 1;
+        return true;
+      }
+      return false;
+    }
+
+    /**
+     * Выполнение хода игрока `seatIdx` картой с ID `cardId`
+     */
+    async function executePlayCard(seatIdx, cardId) {
+      if (!gameState || gameState.winnerIndex !== null) return;
+
+      const player = gameState.players[seatIdx];
+      const cardIdx = player.hand.findIndex((c) => c.id === cardId);
+      if (cardIdx === -1) return;
+      const card = player.hand[cardIdx];
+
+      // СЛУЧАЙ 1: Игрок является АТАКУЮЩИМ
+      if (seatIdx === gameState.attackerIndex) {
+        if (!canPlayAsAttack(gameState, card)) {
+          hapticNotify('error');
+          showToast('Эту карту нельзя подкинуть');
+          return;
+        }
+
+        player.hand.splice(cardIdx, 1);
+        gameState.table.push({ attack: card, defense: null });
+        selectedTablePairIndex = null;
+        gameState.statusMessage = `${player.name} пошёл: ${card.label}${card.symbol}`;
+        hapticImpact('medium');
+
+        // Проверяем, не закончились ли у атакующего последние карты при пустой колоде
+        if (checkWinCondition(gameState)) {
+          await syncAndRenderGame();
+          return;
+        }
+
+        await syncAndRenderGame();
+
+        // Если это игра против Бота и Бот защищается — запускаем ход Бота
+        if (currentMode === 'bot' && gameState.defenderIndex === 1 && !gameState.defenderTaking) {
+          scheduleBotTurn();
+        }
+        return;
+      }
+
+      // СЛУЧАЙ 2: Игрок является ЗАЩИЩАЮЩИМСЯ
+      if (seatIdx === gameState.defenderIndex && !gameState.defenderTaking) {
+        const pairIdx = findTargetAttackPairIndex(gameState, card);
+        if (pairIdx === -1) {
+          hapticNotify('error');
+          showToast('Эта карта не бьёт карту на столе');
+          return;
+        }
+
+        player.hand.splice(cardIdx, 1);
+        gameState.table[pairIdx].defense = card;
+        selectedTablePairIndex = null;
+        gameState.statusMessage = `${player.name} отбился: ${card.label}${card.symbol}`;
+        hapticImpact('medium');
+
+        if (checkWinCondition(gameState)) {
+          await syncAndRenderGame();
+          return;
+        }
+
+        await syncAndRenderGame();
+
+        // Если это игра против Бота и Бот атакует — Бот решает, подкидывать или сказать «Бито»
+        if (currentMode === 'bot' && gameState.attackerIndex === 1) {
+          scheduleBotTurn();
+        }
+      }
+    }
+
+    /**
+     * Действие «БИТО» (нажимает атакующий, когда все карты отбиты)
+     */
+    async function executeBito(seatIdx) {
+      if (!gameState || gameState.winnerIndex !== null) return;
+      if (seatIdx !== gameState.attackerIndex) return;
+      if (gameState.table.length === 0) return;
+
+      const hasUnbeaten = gameState.table.some((p) => !p.defense);
+      if (hasUnbeaten && !gameState.defenderTaking) {
+        showToast('Сначала соперник должен отбиться');
+        return;
+      }
+
+      hapticImpact('light');
+
+      // Если защищающийся нажимал «Беру», а атакующий закончил подкидывать — защищающийся забирает всё
+      if (gameState.defenderTaking) {
+        await finalizeDefenderTake();
+        return;
+      }
+
+      // Обычное «Бито»: карты уходят в отбой, добор карт, смена ролей
+      gameState.table = [];
+      selectedTablePairIndex = null;
+      refillHandsFromDeck(gameState);
+
+      if (checkWinCondition(gameState)) {
+        await syncAndRenderGame();
+        return;
+      }
+
+      // Защищавшийся становится новым атакующим
+      const prevDefender = gameState.defenderIndex;
+      gameState.defenderIndex = gameState.attackerIndex;
+      gameState.attackerIndex = prevDefender;
+      gameState.statusMessage = `Бито! Теперь ходит ${gameState.players[gameState.attackerIndex].name}`;
+
+      if (currentMode === 'passplay') {
+        passActiveSeat = gameState.attackerIndex;
+        showPassOverlay(gameState.players[passActiveSeat].name);
+      }
+
+      await syncAndRenderGame();
+
+      if (currentMode === 'bot' && gameState.attackerIndex === 1) {
+        scheduleBotTurn();
+      }
+    }
+
+    /**
+     * Действие «БЕРУ» (нажимает защищающийся, когда не может/не хочет биться)
+     */
+    async function executeTakeCards(seatIdx) {
+      if (!gameState || gameState.winnerIndex !== null) return;
+      if (seatIdx !== gameState.defenderIndex) return;
+      if (gameState.table.length === 0) return;
+
+      hapticImpact('medium');
+      gameState.defenderTaking = true;
+      gameState.statusMessage = `${gameState.players[seatIdx].name} берёт карты...`;
+
+      // Если атакующий — Бот, он сразу проверяет, может ли что-то подкинуть вдогонку, и завершает кон
+      if (currentMode === 'bot' && gameState.attackerIndex === 1) {
+        await syncAndRenderGame();
+        scheduleBotTurn();
+        return;
+      }
+
+      // Если атакующий — человек, проверяем, есть ли у него вообще что подкинуть
+      const attacker = gameState.players[gameState.attackerIndex];
+      const canThrowMore = attacker.hand.some((c) => canPlayAsAttack(gameState, c));
+
+      if (!canThrowMore) {
+        await finalizeDefenderTake();
+      } else {
+        gameState.statusMessage = `${gameState.players[seatIdx].name} берёт! Можете подкинуть ещё или нажать «Бито»`;
+        if (currentMode === 'passplay') {
+          passActiveSeat = gameState.attackerIndex;
+          showPassOverlay(gameState.players[passActiveSeat].name);
+        }
+        await syncAndRenderGame();
+      }
+    }
+
+    /**
+     * Завершение взятия карт защищающимся: все карты со стола переходят ему в руку, ход остаётся у атакующего
+     */
+    async function finalizeDefenderTake() {
+      const defender = gameState.players[gameState.defenderIndex];
+      const takenCards = [];
+      gameState.table.forEach((pair) => {
+        takenCards.push(pair.attack);
+        if (pair.defense) takenCards.push(pair.defense);
+      });
+
+      defender.hand = sortHand([...defender.hand, ...takenCards], gameState.trumpSuit);
+      gameState.table = [];
+      gameState.defenderTaking = false;
+      selectedTablePairIndex = null;
+
+      refillHandsFromDeck(gameState);
+
+      if (checkWinCondition(gameState)) {
+        await syncAndRenderGame();
+        return;
+      }
+
+      // Атакующий продолжает атаковать в следующем кону
+      gameState.statusMessage = `${defender.name} забрал карты. Снова ходит ${gameState.players[gameState.attackerIndex].name}`;
+
+      if (currentMode === 'passplay') {
+        passActiveSeat = gameState.attackerIndex;
+        showPassOverlay(gameState.players[passActiveSeat].name);
+      }
+
+      await syncAndRenderGame();
+
+      if (currentMode === 'bot' && gameState.attackerIndex === 1) {
+        scheduleBotTurn();
+      }
+    }
+
+    /**
+     * 5. ИСКУССТВЕННЫЙ ИНТЕЛЛЕКТ БОТА (АТАКА, ЗАЩИТА, ПОДКИДЫВАНИЕ)
+     */
+    let botTimer = null;
+    function scheduleBotTurn() {
+      clearTimeout(botTimer);
+      botTimer = setTimeout(() => {
+        runBotLogic();
+      }, 750);
+    }
+
+    async function runBotLogic() {
+      if (!gameState || gameState.winnerIndex !== null || currentMode !== 'bot') return;
+      const botIdx = 1;
+      const bot = gameState.players[botIdx];
+
+      // А) БОТ АТАКУЕТ ИЛИ ПОДКИДЫВАЕТ
+      if (gameState.attackerIndex === botIdx) {
+        const validAttacks = bot.hand.filter((c) => canPlayAsAttack(gameState, c));
+
+        // Если стол пуст — ходим самой младшей некозырной картой (или младшим козырем)
+        if (gameState.table.length === 0) {
+          if (validAttacks.length > 0) {
+            const sorted = sortHand(validAttacks, gameState.trumpSuit);
+            await executePlayCard(botIdx, sorted[0].id);
+          }
+          return;
+        }
+
+        // Если игрок уже отбился или нажал «Беру» — Бот решает, подкинуть ли мелкую некозырную карту
+        const allBeaten = gameState.table.every((p) => p.defense !== null);
+        if (allBeaten || gameState.defenderTaking) {
+          // Бот подкидывает некозырные карты, а козыри придерживает, пока колода не пуста
+          const cheapThrows = validAttacks.filter(
+            (c) => c.suit !== gameState.trumpSuit || gameState.deck.length === 0
+          );
+
+          if (cheapThrows.length > 0) {
+            const sorted = sortHand(cheapThrows, gameState.trumpSuit);
+            await executePlayCard(botIdx, sorted[0].id);
+          } else {
+            await executeBito(botIdx);
+          }
+        }
+        return;
+      }
+
+      // Б) БОТ ЗАЩИЩАЕТСЯ
+      if (gameState.defenderIndex === botIdx && !gameState.defenderTaking) {
+        const unbeatenIdx = gameState.table.findIndex((p) => !p.defense);
+        if (unbeatenIdx === -1) return;
+
+        const atkCard = gameState.table[unbeatenIdx].attack;
+        const possibleDefs = bot.hand.filter((c) => canBeatCard(atkCard, c, gameState.trumpSuit));
+
+        if (possibleDefs.length === 0) {
+          // Нечем бить — Бот берёт карты
+          await executeTakeCards(botIdx);
+          return;
+        }
+
+        // Выбираем самую минимальную подходящую карту (некозырную в приоритете)
+        const sortedDefs = sortHand(possibleDefs, gameState.trumpSuit);
+        // Не тратим старший козырь в начале игры, если на столе больше 4 карт
+        const chosen = sortedDefs[0];
+        if (
+          chosen.suit === gameState.trumpSuit &&
+          chosen.rank >= 13 &&
+          gameState.deck.length > 10 &&
+          gameState.table.length >= 4
+        ) {
+          await executeTakeCards(botIdx);
+        } else {
+          await executePlayCard(botIdx, chosen.id);
+        }
+      }
+    }
+
+    /**
+     * 6. СЕТЕВАЯ СИНХРОНИЗАЦИЯ КОМНАТ В FIRESTORE
+     */
+    async function syncAndRenderGame() {
+      renderGameUI();
+
+      if (currentMode === 'online' && db && firebaseUser && onlineRoomCode && gameState) {
+        try {
+          const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'durak_rooms', onlineRoomCode);
+          await updateDoc(roomRef, {
+            gameState: JSON.stringify(gameState),
+            updatedAt: Date.now()
+          });
+        } catch (e) {}
+      }
+    }
+
+    function generateRoomCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    /**
+     * Создание сетевой комнаты (игрок становится хостом — место 0)
+     */
+    async function createOnlineRoom(invitedFriendUsername = null) {
+      if (!db || !firebaseUser) {
+        showToast('Онлайн-режим недоступен без подключения к сети');
+        return null;
+      }
+
+      const code = generateRoomCode();
+      const initial = createInitialGameState(userProfile.firstName, 'Ожидание друга...');
+
+      try {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'durak_rooms', code);
+        await setDoc(roomRef, {
+          roomCode: code,
+          hostId: userProfile.id,
+          hostName: userProfile.firstName,
+          hostUsername: userProfile.username || '',
+          guestId: null,
+          guestName: null,
+          status: 'waiting',
+          gameState: JSON.stringify(initial),
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        });
+
+        // Если вызываем конкретного друга по @username — создаём уведомление-вызов
+        if (invitedFriendUsername) {
+          const cleanTarget = invitedFriendUsername.replace(/^@+/, '').toLowerCase();
+          const inviteRef = doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            'durak_invites',
+            `${userProfile.id}_${cleanTarget}_${code}`
+          );
+          await setDoc(inviteRef, {
+            fromUserId: userProfile.id,
+            fromName: userProfile.firstName,
+            fromUsername: userProfile.username || userProfile.firstName,
+            toUsername: cleanTarget,
+            roomCode: code,
+            status: 'pending',
+            createdAt: Date.now()
+          });
+        }
+
+        return code;
+      } catch (e) {
+        showToast('Ошибка создания комнаты');
+        return null;
+      }
+    }
+
+    /**
+     * Подключение к существующей комнате по 4-значному коду
+     */
+    async function joinOnlineRoom(rawCode) {
+      const code = String(rawCode || '').trim();
+      if (code.length !== 4) {
+        showToast('Введите 4-значный код комнаты');
+        return;
+      }
+
+      if (!db || !firebaseUser) {
+        showToast('Нет подключения к серверу комнат');
+        return;
+      }
+
+      try {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'durak_rooms', code);
+        const snap = await getDoc(roomRef);
+
+        if (!snap.exists()) {
+          showToast('Комната с таким кодом не найдена');
+          return;
+        }
+
+        const roomData = snap.data();
+        const parsedState = JSON.parse(roomData.gameState);
+
+        if (roomData.hostId === userProfile.id) {
+          mySeatIndex = 0;
+        } else if (!roomData.guestId || roomData.guestId === userProfile.id) {
+          mySeatIndex = 1;
+          parsedState.players[1].name = userProfile.firstName;
+          await updateDoc(roomRef, {
+            guestId: userProfile.id,
+            guestName: userProfile.firstName,
+            status: 'playing',
+            gameState: JSON.stringify(parsedState),
+            updatedAt: Date.now()
+          });
+        } else {
+          showToast('Эта комната уже заполнена');
+          return;
+        }
+
+        startOnlineSession(code, parsedState);
+      } catch (e) {
+        showToast('Не удалось войти в комнату');
+      }
+    }
+
+    /**
+     * Запуск слушателя обновлений сетевой партии
+     */
+    function startOnlineSession(code, initialState) {
+      currentMode = 'online';
+      onlineRoomCode = code;
+      gameState = initialState;
+
+      switchToGameScreen();
+      renderGameUI();
+
+      if (unsubRoom) unsubRoom();
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'durak_rooms', code);
+      unsubRoom = onSnapshot(
+        roomRef,
+        (snap) => {
+          if (!snap.exists()) return;
+          const data = snap.data();
+          if (data.gameState) {
+            const incoming = JSON.parse(data.gameState);
+            gameState = incoming;
+            renderGameUI();
+          }
+        },
+        () => {}
+      );
+    }
+
+    /**
+     * 7. ОТРИСОВКА КАРТ И ИНТЕРФЕЙСА ИГРОВОГО СТОЛА
+     */
+    function renderCardHTML(card, options = {}) {
+      const { playable = false, selected = false, isTrump = false, small = false } = options;
+      const colorClass = card.color === 'red' ? 'text-rose-600' : 'text-slate-900';
+      const playableClass = playable ? 'playable cursor-pointer' : 'disabled-card';
+      const selectedClass = selected ? 'selected' : '';
+      const trumpClass = isTrump ? 'is-trump' : '';
+
+      return `
+        <div data-card-id="${card.id}"
+             class="playing-card ${playableClass} ${selectedClass} ${trumpClass} flex flex-col justify-between p-1.5 select-none">
+          <div class="flex flex-col items-start leading-none ${colorClass}">
+            <span class="text-sm font-black">${card.label}</span>
+            <span class="text-xs">${card.symbol}</span>
+          </div>
+          <div class="self-center text-2xl ${colorClass} leading-none">
+            ${card.symbol}
+          </div>
+          <div class="flex flex-col items-end leading-none rotate-180 ${colorClass}">
+            <span class="text-sm font-black">${card.label}</span>
+            <span class="text-xs">${card.symbol}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function getActiveViewerSeat() {
+      if (currentMode === 'online') return mySeatIndex;
+      if (currentMode === 'passplay') return passActiveSeat;
+      return 0; // В режиме с ботом человек всегда 0
+    }
+
+    function renderGameUI() {
+      if (!gameState) return;
+
+      const viewerSeat = getActiveViewerSeat();
+      const opponentSeat = viewerSeat === 0 ? 1 : 0;
+
+      const me = gameState.players[viewerSeat];
+      const opponent = gameState.players[opponentSeat];
+
+      // Шапка соперника
+      document.getElementById('opponentNameLabel').textContent = opponent.name;
+      document.getElementById('opponentCardCountBadge').textContent = opponent.hand.length;
+      document.getElementById('opponentAvatarIcon').textContent = currentMode === 'bot' ? '🤖' : '👤';
+
+      const roomBadge = document.getElementById('gameRoomBadge');
+      if (currentMode === 'online') {
+        roomBadge.textContent = `КОД: ${onlineRoomCode}`;
+      } else if (currentMode === 'passplay') {
+        roomBadge.textContent = '2 ИГРОКА';
+      } else {
+        roomBadge.textContent = 'БОТ';
+      }
+
+      // Веер карт соперника (рубашками вверх)
+      const oppContainer = document.getElementById('opponentHandContainer');
+      const oppCount = opponent.hand.length;
+      if (oppCount === 0) {
+        oppContainer.innerHTML = '<span class="text-[11px] text-white/50">У соперника 0 карт</span>';
+      } else {
+        const overlap = oppCount > 8 ? -26 : -18;
+        oppContainer.innerHTML = Array.from({ length: oppCount })
+          .map(
+            (_, idx) => `
+            <div class="w-10 h-14 rounded-lg card-back relative shrink-0"
+                 style="margin-left: ${idx === 0 ? 0 : overlap}px; z-index: ${idx};">
+            </div>
+          `
+          )
+          .join('');
+      }
+
+      // Колода и козырь
+      const deckStackSlot = document.getElementById('deckStackSlot');
+      const trumpCardSlot = document.getElementById('trumpCardSlot');
+      const trumpSuitObj = SUITS.find((s) => s.id === gameState.trumpSuit);
+
+      document.getElementById('trumpSuitSymbol').textContent = trumpSuitObj ? trumpSuitObj.symbol : '';
+      document.getElementById('deckCountText').textContent = gameState.deck.length;
+
+      if (gameState.deck.length > 0) {
+        deckStackSlot.classList.remove('hidden');
+        trumpCardSlot.innerHTML = renderCardHTML(gameState.trumpCard, { isTrump: true });
+        trumpCardSlot.classList.remove('opacity-30');
+      } else {
+        deckStackSlot.classList.add('hidden');
+        // Показываем полупрозрачный индикатор козырной масти, когда колода пуста
+        trumpCardSlot.innerHTML = `
+          <div class="w-14 h-14 rounded-2xl border-2 border-dashed border-amber-400/50 flex items-center justify-center text-2xl text-amber-300 -rotate-90">
+            ${trumpSuitObj ? trumpSuitObj.symbol : ''}
+          </div>
+        `;
+      }
+
+      // Стол боя (пары карта атаки + карта защиты)
+      const tableArea = document.getElementById('tableArea');
+      if (gameState.table.length === 0) {
+        tableArea.innerHTML = `<p class="text-xs text-white/55 font-medium text-center px-2">Стол пуст</p>`;
+      } else {
+        tableArea.innerHTML = gameState.table
+          .map((pair, idx) => {
+            const isUnbeaten = !pair.defense;
+            const isSelectedTarget = selectedTablePairIndex === idx && isUnbeaten;
+            const ringStyle = isSelectedTarget ? 'ring-2 ring-amber-400 rounded-xl' : '';
+
+            return `
+              <div data-table-pair="${idx}"
+                   class="relative w-[82px] h-[112px] flex items-start justify-start cursor-pointer ${ringStyle}">
+                ${renderCardHTML(pair.attack, { isTrump: pair.attack.suit === gameState.trumpSuit })}
+                ${
+                  pair.defense
+                    ? `<div class="defend-card-overlay">${renderCardHTML(pair.defense, {
+                        isTrump: pair.defense.suit === gameState.trumpSuit
+                      })}</div>`
+                    : ''
+                }
+              </div>
+            `;
+          })
+          .join('');
+
+        // Клик по неотбитой карте на столе для выбора цели отбития
+        tableArea.querySelectorAll('[data-table-pair]').forEach((el) => {
+          el.addEventListener('click', () => {
+            const idx = Number(el.getAttribute('data-table-pair'));
+            if (gameState.table[idx] && !gameState.table[idx].defense) {
+              selectedTablePairIndex = selectedTablePairIndex === idx ? null : idx;
+              hapticImpact('light');
+              renderGameUI();
+            }
+          });
+        });
+      }
+
+      // Статус хода и роль игрока
+      const isMyAttack = gameState.attackerIndex === viewerSeat;
+      const isMyDefense = gameState.defenderIndex === viewerSeat;
+      const allBeaten = gameState.table.length > 0 && gameState.table.every((p) => p.defense !== null);
+      const hasUnbeaten = gameState.table.some((p) => p.defense === null);
+
+      const roleBadge = document.getElementById('myRoleBadge');
+      const statusPill = document.getElementById('turnStatusPill');
+
+      if (isMyAttack) {
+        roleBadge.textContent = 'Вы атакуете';
+        roleBadge.className =
+          'px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/25 text-emerald-300 border border-emerald-400/30';
+      } else {
+        roleBadge.textContent = 'Вы отбиваетесь';
+        roleBadge.className =
+          'px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/25 text-amber-300 border border-amber-400/30';
+      }
+
+      // Формируем понятную подсказку для текущего игрока
+      if (gameState.winnerIndex !== null) {
+        statusPill.textContent = 'Партия завершена';
+      } else if (isMyAttack) {
+        if (gameState.table.length === 0) {
+          statusPill.textContent = 'Ваш ход — выберите карту для атаки';
+        } else if (gameState.defenderTaking) {
+          statusPill.textContent = 'Соперник берёт! Подкиньте ещё или нажмите «Бито»';
+        } else if (allBeaten) {
+          statusPill.textContent = 'Отбито! Подкиньте карту или нажмите «Бито»';
+        } else {
+          statusPill.textContent = 'Ожидаем, пока соперник отобьётся...';
+        }
+      } else if (isMyDefense) {
+        if (hasUnbeaten && !gameState.defenderTaking) {
+          statusPill.textContent = 'Отбивайтесь! Нажмите на подходящую карту в руке';
+        } else if (gameState.table.length === 0) {
+          statusPill.textContent = `Ходит ${opponent.name}...`;
+        } else {
+          statusPill.textContent = 'Все карты отбиты, ждём решения атакующего...';
+        }
+      }
+
+      // Кнопки «Бито» и «Беру»
+      const bitoBtn = document.getElementById('bitoBtn');
+      const takeBtn = document.getElementById('takeBtn');
+
+      if (isMyAttack && gameState.table.length > 0 && (allBeaten || gameState.defenderTaking)) {
+        bitoBtn.classList.remove('hidden');
+      } else {
+        bitoBtn.classList.add('hidden');
+      }
+
+      if (isMyDefense && hasUnbeaten && !gameState.defenderTaking) {
+        takeBtn.classList.remove('hidden');
+      } else {
+        takeBtn.classList.add('hidden');
+      }
+
+      // Веер карт в руке игрока
+      const handContainer = document.getElementById('playerHandContainer');
+      const myCards = me.hand;
+      const overlapPx = myCards.length > 9 ? -34 : myCards.length > 6 ? -24 : -12;
+
+      handContainer.innerHTML = myCards
+        .map((card, idx) => {
+          let isPlayable = false;
+          if (gameState.winnerIndex === null) {
+            if (isMyAttack) {
+              isPlayable = canPlayAsAttack(gameState, card);
+            } else if (isMyDefense && hasUnbeaten && !gameState.defenderTaking) {
+              isPlayable = findTargetAttackPairIndex(gameState, card) !== -1;
+            }
+          }
+
+          return `
+            <div style="margin-left: ${idx === 0 ? 0 : overlapPx}px; z-index: ${idx + 1};">
+              ${renderCardHTML(card, {
+                playable: isPlayable,
+                isTrump: card.suit === gameState.trumpSuit
+              })}
+            </div>
+          `;
+        })
+        .join('');
+
+      // Обработчики нажатия на карты в руке игрока
+      handContainer.querySelectorAll('[data-card-id]').forEach((cardEl) => {
+        cardEl.addEventListener('click', () => {
+          const cid = cardEl.getAttribute('data-card-id');
+          executePlayCard(viewerSeat, cid);
+        });
+      });
+
+      // Экран окончания партии
+      renderGameOverModalIfNeeded(viewerSeat);
+    }
+
+    function renderGameOverModalIfNeeded(viewerSeat) {
+      const modal = document.getElementById('gameOverModal');
+      if (gameState.winnerIndex === null) {
+        modal.classList.add('hidden');
+        return;
+      }
+
+      const emojiEl = document.getElementById('gameOverEmoji');
+      const titleEl = document.getElementById('gameOverTitle');
+      const descEl = document.getElementById('gameOverDesc');
+
+      if (gameState.winnerIndex === 'draw') {
+        emojiEl.textContent = '🤝';
+        titleEl.textContent = 'Ничья!';
+        descEl.textContent = 'У обоих игроков закончились карты одновременно.';
+      } else if (gameState.winnerIndex === viewerSeat) {
+        emojiEl.textContent = '🏆';
+        titleEl.textContent = 'Вы победили!';
+        descEl.textContent = 'Отличная игра! Соперник остался в дураках.';
+        hapticNotify('success');
+
+        // Учитываем победу в профиле один раз за партию
+        if (!gameState.__winCounted) {
+          gameState.__winCounted = true;
+          userProfile.wins += 1;
+          saveLocalProfile();
+          document.getElementById('lobbyWinsCount').textContent = userProfile.wins;
+        }
+      } else {
+        emojiEl.textContent = '🃏';
+        titleEl.textContent = 'Вы остались в дураках';
+        descEl.textContent = `${gameState.players[gameState.winnerIndex].name} сбросил карты первым.`;
+        hapticNotify('error');
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    /**
+     * 8. НАВИГАЦИЯ МЕЖДУ ЭКРАНАМИ И УПРАВЛЕНИЕ ЛОББИ
+     */
+    function switchToGameScreen() {
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+    }
+
+    function switchToLobbyScreen() {
+      clearTimeout(botTimer);
+      if (unsubRoom) {
+        unsubRoom();
+        unsubRoom = null;
+      }
+      currentMode = null;
+      gameState = null;
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('passOverlay').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+    }
+
+    function showPassOverlay(nextPlayerName) {
+      document.getElementById('passTitle').textContent = `Передайте телефон: ${nextPlayerName}`;
+      document.getElementById('passSubtitle').textContent =
+        'Карты скрыты, чтобы соперник не подсмотрел. Нажмите кнопку, когда экран у вас.';
+      document.getElementById('passOverlay').classList.remove('hidden');
+    }
+
+    /**
+     * Отрисовка списка добавленных друзей в лобби
+     */
+    function renderFriendsList() {
+      const listEl = document.getElementById('friendsList');
+      const countEl = document.getElementById('friendsCountLabel');
+      countEl.textContent = userProfile.friends.length;
+
+      if (!userProfile.friends.length) {
+        listEl.innerHTML =
+          '<p class="text-xs tg-hint text-center py-3">Добавьте @username друга, чтобы бросить ему вызов</p>';
+        return;
+      }
+
+      listEl.innerHTML = userProfile.friends
+        .map(
+          (friendUsername) => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-black/10 dark:bg-white/5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 font-extrabold text-xs flex items-center justify-center shrink-0">
+                ${friendUsername.slice(0, 1).toUpperCase()}
+              </div>
+              <span class="text-xs font-bold truncate">@${friendUsername}</span>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button"
+                      data-challenge-user="${friendUsername}"
+                      class="challenge-friend-btn px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-500 text-slate-950 active:scale-95">
+                ⚔️ Вызвать
+              </button>
+              <button type="button"
+                      data-remove-user="${friendUsername}"
+                      class="remove-friend-btn px-2 py-1.5 rounded-lg text-[11px] font-bold tg-hint hover:text-rose-400">
+                ✕
+              </button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+
+      listEl.querySelectorAll('.challenge-friend-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const targetUser = btn.getAttribute('data-challenge-user');
+          hapticImpact('medium');
+          showToast(`Создаём стол для @${targetUser}...`);
+          const code = await createOnlineRoom(targetUser);
+          if (code) {
+            mySeatIndex = 0;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'durak_rooms', code);
+            const snap = await getDoc(roomRef);
+            startOnlineSession(code, JSON.parse(snap.data().gameState));
+            showToast(`Вызов отправлен @${targetUser}! Код: ${code}`);
+          }
+        });
+      });
+
+      listEl.querySelectorAll('.remove-friend-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetUser = btn.getAttribute('data-remove-user');
+          userProfile.friends = userProfile.friends.filter((u) => u !== targetUser);
+          saveLocalProfile();
+          renderFriendsList();
+        });
+      });
+    }
+
+    /**
+     * Отправка приглашения через нативный диалог Telegram
+     */
+    function shareInviteViaTelegram(customText) {
+      const shareText =
+        customText ||
+        `🃏 Сыграем в Подкидного Дурака? Заходи в Mini App! Мой ник: @${userProfile.username || userProfile.firstName}`;
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent('https://t.me')}&text=${encodeURIComponent(shareText)}`;
+
+      if (tg && typeof tg.openTelegramLink === 'function') {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, '_blank');
+      }
+    }
+
+    /**
+     * 9. ПРИВЯЗКА ВСЕХ СОБЫТИЙ ИНТЕРФЕЙСА
+     */
+    function initEventListeners() {
+      // Инициализация полей профиля
+      document.getElementById('profileName').textContent = userProfile.firstName;
+      document.getElementById('profileAvatar').textContent = userProfile.firstName.slice(0, 1).toUpperCase();
+      document.getElementById('lobbyWinsCount').textContent = userProfile.wins;
+
+      const usernameInput = document.getElementById('usernameInput');
+      usernameInput.value = userProfile.username;
+      usernameInput.addEventListener('change', async () => {
+        userProfile.username = usernameInput.value.replace(/^@+/, '').trim().toLowerCase();
+        usernameInput.value = userProfile.username;
+        saveLocalProfile();
+        await registerUserDirectory();
+        subscribeToIncomingInvites();
+        showToast('Username сохранён');
+      });
+
+      // Переключение вкладок «Друзья» и «Комната»
+      const tabFriendsBtn = document.getElementById('tabFriendsBtn');
+      const tabRoomBtn = document.getElementById('tabRoomBtn');
+      const panelFriends = document.getElementById('panelFriends');
+      const panelRoom = document.getElementById('panelRoom');
+
+      tabFriendsBtn.addEventListener('click', () => {
+        tabFriendsBtn.className = 'py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white transition-all';
+        tabRoomBtn.className = 'py-2 rounded-lg text-xs font-bold tg-hint transition-all';
+        panelFriends.classList.remove('hidden');
+        panelRoom.classList.add('hidden');
+      });
+
+      tabRoomBtn.addEventListener('click', () => {
+        tabRoomBtn.className = 'py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white transition-all';
+        tabFriendsBtn.className = 'py-2 rounded-lg text-xs font-bold tg-hint transition-all';
+        panelRoom.classList.remove('hidden');
+        panelFriends.classList.add('hidden');
+      });
+
+      // Добавление друга по @username
+      document.getElementById('addFriendBtn').addEventListener('click', () => {
+        const input = document.getElementById('friendUsernameInput');
+        const clean = input.value.replace(/^@+/, '').trim().toLowerCase();
+        if (!clean) {
+          showToast('Введите @username друга');
+          return;
+        }
+        if (clean === userProfile.username) {
+          showToast('Нельзя добавить самого себя');
+          return;
+        }
+        if (!userProfile.friends.includes(clean)) {
+          userProfile.friends.unshift(clean);
+          saveLocalProfile();
+          renderFriendsList();
+          hapticNotify('success');
+          showToast(`Друг @${clean} добавлен`);
+        } else {
+          showToast('Этот друг уже есть в списке');
+        }
+        input.value = '';
+      });
+
+      // Кнопка «Отправить приглашение в чат Telegram»
+      document.getElementById('shareTgInviteBtn').addEventListener('click', () => {
+        shareInviteViaTelegram();
+      });
+
+      // Создание комнаты по 4-значному коду
+      let lastCreatedCode = null;
+      document.getElementById('createRoomBtn').addEventListener('click', async () => {
+        const code = await createOnlineRoom(null);
+        if (!code) return;
+        lastCreatedCode = code;
+        document.getElementById('createdRoomCodeText').textContent = code;
+        document.getElementById('activeRoomCodeBox').classList.remove('hidden');
+
+        // Сразу входим за созданный стол в режиме ожидания друга
+        mySeatIndex = 0;
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'durak_rooms', code);
+        const snap = await getDoc(roomRef);
+        startOnlineSession(code, JSON.parse(snap.data().gameState));
+        showToast(`Комната ${code} создана! Сообщите код другу`);
+      });
+
+      document.getElementById('copyRoomCodeBtn').addEventListener('click', () => {
+        if (!lastCreatedCode) return;
+        const temp = document.createElement('textarea');
+        temp.value = lastCreatedCode;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        showToast(`Код ${lastCreatedCode} скопирован`);
+      });
+
+      document.getElementById('shareRoomCodeTgBtn').addEventListener('click', () => {
+        if (!lastCreatedCode) return;
+        shareInviteViaTelegram(`🃏 Заходи ко мне в Подкидного Дурака! Код комнаты: ${lastCreatedCode}`);
+      });
+
+      // Вход в комнату по коду
+      document.getElementById('joinRoomBtn').addEventListener('click', () => {
+        const code = document.getElementById('joinCodeInput').value;
+        joinOnlineRoom(code);
+      });
+
+      // Старт игры с Ботом
+      document.getElementById('startBotGameBtn').addEventListener('click', () => {
+        currentMode = 'bot';
+        mySeatIndex = 0;
+        gameState = createInitialGameState(userProfile.firstName, 'Бот');
+        switchToGameScreen();
+        renderGameUI();
+        if (gameState.attackerIndex === 1) {
+          scheduleBotTurn();
+        }
+      });
+
+      // Старт локальной игры вдвоём (Pass & Play)
+      document.getElementById('startPassPlayBtn').addEventListener('click', () => {
+        currentMode = 'passplay';
+        gameState = createInitialGameState(`${userProfile.firstName} (Игрок 1)`, 'Игрок 2');
+        passActiveSeat = gameState.attackerIndex;
+        switchToGameScreen();
+        renderGameUI();
+        showPassOverlay(gameState.players[passActiveSeat].name);
+      });
+
+      // Кнопка готовности на экране передачи устройства
+      document.getElementById('passReadyBtn').addEventListener('click', () => {
+        document.getElementById('passOverlay').classList.add('hidden');
+        renderGameUI();
+      });
+
+      // Игровые действия: «Бито», «Беру», «Выход»
+      document.getElementById('bitoBtn').addEventListener('click', () => {
+        executeBito(getActiveViewerSeat());
+      });
+
+      document.getElementById('takeBtn').addEventListener('click', () => {
+        executeTakeCards(getActiveViewerSeat());
+      });
+
+      document.getElementById('leaveGameBtn').addEventListener('click', switchToLobbyScreen);
+      document.getElementById('backToLobbyAfterEndBtn').addEventListener('click', switchToLobbyScreen);
+
+      // Кнопка «Реванш»
+      document.getElementById('rematchBtn').addEventListener('click', async () => {
+        document.getElementById('gameOverModal').classList.add('hidden');
+        if (currentMode === 'bot') {
+          gameState = createInitialGameState(userProfile.firstName, 'Бот');
+          renderGameUI();
+          if (gameState.attackerIndex === 1) scheduleBotTurn();
+        } else if (currentMode === 'passplay') {
+          gameState = createInitialGameState(`${userProfile.firstName} (Игрок 1)`, 'Игрок 2');
+          passActiveSeat = gameState.attackerIndex;
+          renderGameUI();
+          showPassOverlay(gameState.players[passActiveSeat].name);
+        } else if (currentMode === 'online' && onlineRoomCode) {
+          const p0 = gameState.players[0].name;
+          const p1 = gameState.players[1].name;
+          gameState = createInitialGameState(p0, p1);
+          await syncAndRenderGame();
+        }
+      });
+    }
+
+    // Запуск приложения
+    renderFriendsList();
+    initEventListeners();
+    initCloudSync();
+  </script>
+</body>
+</html>
